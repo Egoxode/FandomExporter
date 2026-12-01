@@ -29,7 +29,7 @@ import requests
 from bs4 import BeautifulSoup
 from markdownify import markdownify as md
 
-VERSION = "1.6.0"
+VERSION = "1.7.1"
 
 HEADERS = {
     "User-Agent": f"FandomExporter/{VERSION} (+https://example.invalid)"
@@ -127,6 +127,10 @@ class NoWiki(RuntimeError):
     """The address does not answer as a wiki: stop at once, before any question."""
 
 
+class Blocked(NoWiki):
+    """Cloudflare answered with its browser check ("Just a moment...") instead of the wiki: retrying does not pass it."""
+
+
 def api_get(api, params, session):
     """One API request. Busy server (429, 5xx) and network errors are retried with a growing pause."""
     params = dict(params)
@@ -139,6 +143,11 @@ def api_get(api, params, session):
         except RETRY_ERRORS as e:
             error = e
         else:
+            # The check page comes with any status, often 429 as if the server were busy; only this header tells it
+            if str(r.headers.get("cf-mitigated", "")).lower() == "challenge":
+                raise Blocked(f"Fandom's protection (Cloudflare) did not let the program in: instead of the wiki it "
+                              f"answered with a browser check (HTTP {r.status_code}). The server is not busy, so "
+                              "retrying now does not help. Try again later.")
             if r.status_code not in RETRY_STATUS:
                 if r.status_code == 404:
                     raise NoWiki(f"No wiki at {api} (HTTP 404). Check the wiki address: it should open in a browser.")
@@ -256,9 +265,22 @@ def category_tree(api, session, category):
     return tree
 
 
-def download_html(api, session, title):
-    data = api_get(api, {"action": "parse", "page": title, "prop": "text"}, session)
-    return data["parse"]["text"]["*"]
+def download_page(api, session, title):
+    """Rendered HTML of an article and its categories, in the same request. Hidden categories are left out:
+    they are maintenance marks of the wiki (stubs, broken file links), not what the article is about."""
+    data = api_get(api, {"action": "parse", "page": title, "prop": "text|categories"}, session)["parse"]
+    categories = [str(c.get("*") or "").replace("_", " ").strip() for c in data.get("categories", [])
+                  if "hidden" not in c]
+    return data["text"]["*"], [c for c in categories if c]
+
+
+def page_text(api, title, markdown, categories):
+    """The .md file of an article: title, address on the wiki and categories, so that a part of the file
+    read alone (an AI searching the export) still says which article it is from; then the article."""
+    head = f"# {title}\n\nSource: {wiki_url(api, title)}\n\n"
+    if categories:
+        head += "Categories: " + "; ".join(categories) + "\n\n"  # ; because a category name may contain a comma
+    return f"{head}{markdown}\n"
 
 
 def file_names(titles):
@@ -479,8 +501,9 @@ def export(api, out, session, delay=0.25, skip_existing=True, categories=(), sub
 
     def save_page(title):
         try:
-            markdown = html_to_markdown(cleanup_html(download_html(api, session, title), links_from(title)))
-            write(disk(files[title]), f"# {title}\n\n{markdown}\n")
+            html, page_categories = download_page(api, session, title)
+            markdown = html_to_markdown(cleanup_html(html, links_from(title)))
+            write(disk(files[title]), page_text(api, title, markdown, page_categories))
         finally:
             sleep(delay)
 

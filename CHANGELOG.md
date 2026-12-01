@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.7.1
+
+### Fixed
+- When Fandom's protection (Cloudflare) answers with its browser check ("Just a moment...") instead of the wiki, the program says so: `Fandom's protection (Cloudflare) did not let the program in ... Try again later.` Before, it showed `HTTP 429` as if the server were busy, and repeated the request five times in vain. Right after the wiki address it stops at once, as for a wrong address; during the export the page is listed as not downloaded, with this reason in `errors.log`.
+
+## 1.7.0
+
+### Added
+- Every article file starts with the address of the article on the wiki and its categories, under the title: `Source: https://konosuba.fandom.com/wiki/Aqua`, `Categories: Characters; Main Characters`. An AI that searches the export (for example through a file-reading tool or a knowledge base) then sees which article and topic a found text is from. Hidden categories (maintenance marks of the wiki) are left out. The categories come in the same request as the article, so the export is not slower.
+- Pages saved by an older version do not have these lines; run with `--redownload` to add them.
+
 ## 1.6.0
 
 ### Changed

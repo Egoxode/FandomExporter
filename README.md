@@ -2,7 +2,7 @@
 
 Command-line tool that exports a whole Fandom wiki, or only some of its categories, to Markdown files.
 
-Version **1.6.0** ([changelog](CHANGELOG.md))
+Version **1.7.1** ([changelog](CHANGELOG.md))
 
 Fandom Exporter downloads every article of a wiki once and saves it as a `.md` file, with indexes of all pages and all categories. Links between articles lead to the local files, so the export can be read offline, for example in Obsidian, or used to build lorebooks. You can freely use, copy, and modify this program.
 
@@ -17,6 +17,7 @@ This project was edited with an AI assistant. Read the code before you rely on i
 - The list of all categories of a wiki with their sizes (`--list-categories`)
 - Indexes: all pages (`index.md`), all categories (`categories.md`) and the pages of each category
 - Keeps article text, infoboxes, tables and lists; removes site menus, edit links, references and images
+- Every article file starts with its address on the wiki and its categories, so an AI that searches the export knows where a text is from
 - Links between articles point to the local `.md` files; links through redirects lead to the article
 - Language wikis: `https://naruto.fandom.com/ru` exports the Russian wiki, not the English one
 - Downloads 5 pages at the same time (`--workers`)
@@ -146,6 +147,9 @@ The wiki has no such category, or it has no articles. Check the name on the page
 **`WARNING: could not get categories`**  
 The articles are still exported, but the category indexes are empty. Run the program again later to get them.
 
+**`ERROR: Blocked: Fandom's protection (Cloudflare) did not let the program in`**  
+Fandom's protection answered with its browser check ("Just a moment...") instead of the wiki. The server is not busy, so the program does not retry. Try again later. If it happened during an export, run again later: only the missing pages are downloaded.
+
 **Many `HTTP 429` errors, or the export is slow because of waiting**  
 The server limits how many requests it takes at once. Run again with fewer downloads at the same time, for example `--workers 2`.
 
@@ -193,6 +197,18 @@ konosuba_Anime_MD/
 - Links to pages that do not exist, to files, or to service pages become plain text. In an export of categories, links to articles outside the chosen categories become plain text too.
 
 ### Content
+
+Every article file begins like this:
+
+```
+# Aqua
+
+Source: https://konosuba.fandom.com/wiki/Aqua
+
+Categories: Characters; Main Characters
+```
+
+The categories are those shown at the bottom of the article on the wiki; hidden ones (maintenance marks such as stubs) are left out. An article without categories has no `Categories:` line. Files saved by version 1.6.0 or older do not have these lines: run with `--redownload` to add them.
 
 - Only articles (the main namespace) are exported. Redirects are not saved as separate files.
 - Images are removed; captions stay as text.
